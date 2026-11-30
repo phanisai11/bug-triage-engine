@@ -1,11 +1,10 @@
 """Aggregate classified errors into a triage verdict."""
 from __future__ import annotations
 
-from collections import Counter
 from dataclasses import dataclass, field
 
 from .parser import LogEntry
-from .patterns import SIGNATURES, SEVERITY_RANK, Signature, classify_entry, top_frame
+from .patterns import SEVERITY_RANK, Signature, classify_entry, top_frame
 
 
 @dataclass
