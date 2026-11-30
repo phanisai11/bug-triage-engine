@@ -4,7 +4,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .parser import LogEntry
-from .patterns import SEVERITY_RANK, Signature, classify_entry, top_frame
+from .patterns import (SEVERITY_RANK, Signature, classify_entry,
+                       match_excerpt, top_frame)
 
 
 @dataclass
@@ -16,6 +17,7 @@ class Finding:
     sample_message: str
     top_frame: str | None
     remediation: str
+    evidence: str | None = None
     signature: Signature | None = field(default=None, repr=False)
 
 
@@ -45,6 +47,7 @@ class TriageReport:
                  "owner": f.owner, "count": f.count,
                  "sample": f.sample_message[:200],
                  "top_frame": f.top_frame,
+                 "evidence": f.evidence,
                  "remediation": f.remediation}
                 for f in self.findings],
         }
@@ -66,13 +69,14 @@ def triage(entries: list[LogEntry]) -> TriageReport:
 
     findings: list[Finding] = []
     for cat, items in groups.items():
-        sig = items[0][1]
+        first_e, sig = items[0]
         findings.append(Finding(
             category=cat, severity=sig.severity, owner=sig.owner,
             count=len(items),
-            sample_message=items[0][0].message,
-            top_frame=top_frame(items[0][0]),
-            remediation=sig.remediation, signature=sig))
+            sample_message=first_e.message,
+            top_frame=top_frame(first_e),
+            remediation=sig.remediation,
+            evidence=match_excerpt(first_e, sig), signature=sig))
 
     if unmatched:
         findings.append(Finding(

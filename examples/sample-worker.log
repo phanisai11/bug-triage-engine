@@ -1,0 +1,13 @@
+2026-11-29 09:12:04,551 INFO worker.scheduler - cron tick: dispatching 14 jobs
+2026-11-29 09:12:05,002 INFO worker.jobs - job nightly-etl started shard=3
+2026-11-29 09:12:11,830 WARN worker.jobs - retry 1/3 for job nightly-etl shard=3: upstream connect ECONNRESET
+2026-11-29 09:12:17,104 ERROR worker.jobs - job nightly-etl shard=3 failed: connection reset by peer while reading response
+Traceback (most recent call last):
+  File "worker/jobs.py", line 88, in run
+    resp = http_client.post(url, json=payload, timeout=30)
+urllib3.exceptions.ProtocolError: ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))
+2026-11-29 09:13:02,410 ERROR worker.api - GET /v1/jobs -> 503 Service Unavailable (upstream unhealthy)
+2026-11-29 09:13:44,902 ERROR worker.api - POST /v1/jobs -> 502 Bad Gateway: upstream connect error or disconnect/reset before headers
+2026-11-29 09:14:10,377 WARN worker.queue - consumer lag on topic=etl.jobs: 18,442 messages behind
+2026-11-29 09:15:31,009 ERROR worker.auth - authentication failed for service-account deploy-bot: token expired
+2026-11-29 09:16:02,555 INFO worker.scheduler - cron tick: dispatching 14 jobs

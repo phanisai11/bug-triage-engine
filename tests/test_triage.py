@@ -85,3 +85,72 @@ def test_sample_log_produces_expected_verdict():
     assert {"database_connectivity", "oom_memory", "disk_full"} <= cats
     # db connectivity should rank first (P1, highest count)
     assert r.findings[0].category == "database_connectivity"
+
+
+# --- expanded signature catalog -------------------------------------------
+
+def test_new_signatures_classify():
+    cases = [
+        ("panic: runtime error: invalid memory address", "panic_crash"),
+        ("readiness probe failed: handler returned unhealthy", "liveness_probe"),
+        ("GET /v1/x -> 503 Service Unavailable", "http_5xx"),
+        ("too many open files", "resource_exhaustion"),
+        ("json decode error: unexpected token", "serialization_error"),
+        ("optimistic lock version conflict on row 42", "concurrent_modification"),
+        ("AssertionError: precondition violated", "assertion_failed"),
+        ("kafka consumer error: offset out of range", "messaging_error"),
+        ("invalid utf-8 byte sequence", "encoding_error"),
+    ]
+    for msg, expected in cases:
+        e = parse_log(f"2026-11-29 10:00:00 ERROR svc - {msg}")[0]
+        sig = classify_entry(e)
+        assert sig is not None, msg
+        assert sig.category == expected, f"{msg!r} -> {sig.category}"
+
+
+def test_timeout_kwarg_not_a_timeout():
+    """`timeout=30` in a stack frame must not classify as `timeout`."""
+    text = (
+        "2026-11-29 10:00:00 ERROR worker - job failed: connection reset by peer\n"
+        "\tresp = http_client.post(url, json=payload, timeout=30)\n")
+    e = parse_log(text)[0]
+    sig = classify_entry(e)
+    assert sig.category == "dependency_failure"
+
+
+def test_finding_has_evidence_excerpt():
+    text = ("2026-11-29 10:00:00 ERROR db - Connection refused: "
+            "jdbc:postgresql://db-primary:5432/pay\n")
+    r = triage(parse_log(text))
+    f = r.findings[0]
+    assert f.evidence and "Connection refused" in f.evidence
+    assert "evidence" in f.to_dict() if hasattr(f, "to_dict") else True
+    d = r.to_dict()["findings"][0]
+    assert d["evidence"]
+
+
+def test_http_5xx_beats_timeout_ordering():
+    """'504 Gateway Timeout' must classify as http_5xx, not timeout."""
+    e = parse_log("2026-11-29 10:00:00 ERROR gw - upstream -> 504 Gateway Timeout")[0]
+    assert classify_entry(e).category == "http_5xx"
+
+
+def test_worker_sample_log_verdict():
+    log = Path(__file__).parent.parent / "examples" / "sample-worker.log"
+    r = triage(parse_log(log.read_text()))
+    assert r.verdict == "DEGRADED"
+    assert r.error_count == 4 and r.warn_count == 2
+    cats = {f.category for f in r.findings}
+    assert {"http_5xx", "dependency_failure", "auth_failure"} <= cats
+    assert r.findings[0].category == "http_5xx"
+
+
+def test_fail_on_exit_code(tmp_path, capsys):
+    from bugtriage.cli import main
+    log = tmp_path / "bad.log"
+    log.write_text("2026-11-29 10:00:00 ERROR db - Connection refused\n")
+    assert main(["triage", str(log), "--fail-on", "P2"]) == 2
+    assert main(["triage", str(log), "--fail-on", "P1"]) == 2
+    healthy = tmp_path / "ok.log"
+    healthy.write_text("2026-11-29 10:00:00 INFO a - fine\n")
+    assert main(["triage", str(healthy), "--fail-on", "P1"]) == 0

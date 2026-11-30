@@ -10,6 +10,7 @@ Built as an FDE portfolio project — real incident-triage workflow, production-
 # no install needed — stdlib only
 PYTHONPATH=src python3 -m bugtriage triage examples/sample-app.log
 PYTHONPATH=src python3 -m bugtriage triage app.log --format json --output report.json
+python -m bugtriage triage app.log --fail-on P2   # CI gate: exit 2 on P2+
 ```
 
 ## Example output
@@ -40,19 +41,23 @@ PYTHONPATH=src python3 -m bugtriage triage app.log --format json --output report
 │   └── cli.py          # CLI entrypoint
 ├── tests/test_triage.py
 └── examples/
-    ├── sample-app.log  # realistic mixed-failure log
-    └── expected-output.md
+    ├── sample-app.log        # JVM service: DB outage + OOM + disk full
+    ├── sample-worker.log     # Python worker: upstream resets + 5xx + auth
+    ├── expected-output.md
+    └── expected-worker.md
 ```
 
 ## Tests
 
 ```bash
 pip install pytest
-PYTHONPATH=src pytest tests/ -v    # 9 tests
+PYTHONPATH=src pytest tests/ -v    # 15 tests
 ```
 
 ## Design decisions
 
-- **Rules over ML**: incident tooling must be explainable — every finding cites the signature that fired.
-- **First-match classification**: predictable, fast, easy to audit; ordering encodes specificity.
+- **Rules over ML**: incident tooling must be explainable — every finding cites the signature that fired plus an `evidence` excerpt of the actual matched text.
+- **First-match classification**: predictable, fast, easy to audit; ordering encodes specificity (P1 infra before P2 app before P3 noise).
 - **Unclassified ≠ dropped**: unmatched errors surface as `unclassified_error` so coverage gaps are visible.
+- **CI-friendly**: `--fail-on P2` turns the report into a pipeline gate without parsing output.
+- **23 signatures** across infra (DB/OOM/disk/panic/probes/DNS/TLS), app (null ptr, serialization, concurrency, encoding), and ops (queues, rate limits, cron) failure modes.

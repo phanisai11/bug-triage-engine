@@ -31,6 +31,17 @@
 | TC-C8 | `429 too many requests` | rate_limit | P3 |
 | TC-C9 | `weird custom failure xyz` | None (→ unclassified_error) | — |
 | TC-C10 | trace contains `deadlock` | database_deadlock | P2 |
+| TC-C11 | `panic: runtime error` / `segfault` / `fatal error:` | panic_crash | P1 |
+| TC-C12 | `readiness probe failed: handler returned unhealthy` | liveness_probe | P2 |
+| TC-C13 | `503 Service Unavailable` / `502 Bad Gateway` | http_5xx | P2 |
+| TC-C14 | `too many open files` / `cannot fork` | resource_exhaustion | P2 |
+| TC-C15 | `json decode error: unexpected token` | serialization_error | P3 |
+| TC-C16 | `optimistic lock version conflict` | concurrent_modification | P3 |
+| TC-C17 | `kafka consumer error: offset out of range` | messaging_error | P3 |
+| TC-C18 | `invalid utf-8 byte sequence` | encoding_error | P3 |
+| TC-C19 | `AssertionError: precondition violated` | assertion_failed | P3 |
+| TC-C20 | `504 Gateway Timeout` | http_5xx (not timeout — ordering) | P2 |
+| TC-C21 | `resp = post(url, timeout=30)` inside a trace | NOT timeout (kwarg lookahead) | — |
 
 ### Triage / Verdict
 
@@ -41,6 +52,9 @@
 | TC-T3 | 1× DB error + 1× auth error + 2× DB errors | findings include both categories; db ranked first (P1) |
 | TC-T4 | Only unclassifiable errors | verdict=DEGRADED or UNKNOWN, unclassified_error finding present |
 | TC-T5 | sample-app.log fixture | verdict=CRITICAL; findings ⊇ {database_connectivity, oom_memory, disk_full} |
+| TC-T6 | sample-worker.log fixture | verdict=DEGRADED; 4 errors / 2 warnings; findings ⊇ {http_5xx, dependency_failure, auth_failure} |
+| TC-T7 | finding carries `evidence` excerpt around the regex match | evidence non-empty, contains matched text |
+| TC-T8 | `--fail-on P2` on P1 log → exit 2; on clean log → exit 0 | exit codes 2 / 0 |
 
 ### Report
 
@@ -78,6 +92,20 @@ Findings ranked: database_connectivity(P1,4) > oom_memory(P1,1) = disk_full(P1,1
 ```
 
 See `examples/expected-output.md` for the full rendered report.
+
+### Example 3 — degraded worker (from sample-worker.log)
+
+**Input:** 13-line Python-worker log — upstream `ECONNRESET`, 503/502 gateway errors, consumer lag warning, expired service-account token.
+
+**Output:**
+```
+Verdict: DEGRADED (confidence 0.7)
+Volume: 4 errors, 2 warnings
+Findings ranked: http_5xx(P2,2) > dependency_failure(P2,1) = auth_failure(P2,1)
+Recommended: Assign app-team to investigate http_5xx.
+```
+
+See `examples/expected-worker.md` for notes on trace-attach and the `timeout=` false-positive guard.
 
 ## 4. Coverage Targets
 

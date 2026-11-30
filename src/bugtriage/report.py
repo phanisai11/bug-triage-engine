@@ -37,6 +37,8 @@ def to_markdown(report: TriageReport) -> str:
             f"### {f['category']} — {f['severity']} ({f['count']}×)",
             f"- **Owner:** {f['owner']}",
             f"- **Sample:** `{f['sample'][:120]}`",
+            f"- **Evidence:** `{f['evidence']}`" if f.get("evidence") else None,
             f"- **Remediation:** {f['remediation']}",
             ""]
+    lines = [l for l in lines if l is not None]
     return "\n".join(lines)
